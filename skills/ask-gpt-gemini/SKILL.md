@@ -25,12 +25,13 @@ cd "$(mktemp -d)" && codex exec --skip-git-repo-check --sandbox read-only "<ques
 
 Gemini (Antigravity):
 ```bash
-cd "$(mktemp -d)" && agy --mode plan --sandbox --disable-slash-commands -p "<question>"
+cd "$(mktemp -d)" && agy --mode plan --sandbox -p "<question>"
 ```
 
 Rules:
 - `agy -p` defaults to auto mode, which runs commands without asking (seen on the Mac: a plain question made it run `agy --help` by itself). Always pass `--mode plan` (plans and answers, executes nothing) plus `--sandbox` (terminal restrictions) and run from an empty temp folder. Never pass `--dangerously-skip-permissions`, `--mode auto`, or `--mode accept-edits`. `--sandbox` alone is not enough: it limits shell tools, not file writes.
-- If stderr shows `unrecognized --mode value`, stop: the run fell back to auto. Fix the flag before asking again.
+- Do not add `--disable-slash-commands`: on agy 1.5.20 it silently cancels plan mode ("--mode plan has no effect while slash command expansion is disabled").
+- If any `warning:` line mentions `--mode` (unrecognized value, or "has no effect"), the run was not in plan mode. Treat that answer as unsafe-mode output, stop, and fix the flags before asking again.
 - Keep Codex in `--sandbox read-only`. `--skip-git-repo-check` is needed outside a Git repo Codex trusts ("Not inside a trusted directory").
 - Put the full context the other model needs into the prompt itself (it does not see this conversation). For a file, paste the relevant excerpt rather than asking it to open the file.
 - Do not send secrets, passwords, tokens, or other people's personal data to either service.
