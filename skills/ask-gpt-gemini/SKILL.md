@@ -11,12 +11,15 @@ Both run as local CLIs signed in with the user's own accounts (ChatGPT account f
 ## Before the first call
 - Check they exist: `command -v codex` and `command -v gemini`.
 - If one is missing or not signed in, stop and tell the user the one-line fix (install: `npm install -g @openai/codex` / `npm install -g @google/gemini-cli`; sign in: run `codex` or `gemini` once in a terminal and finish the browser login). Never try to sign in on their behalf.
+- If Gemini says it needs `GEMINI_API_KEY`, its auth method is set to API key. Do not ask for a key: tell the user to run `gemini`, type `/auth`, choose "Login with Google", and finish the browser login.
+- macOS has no `timeout` by default; if `command -v timeout` fails, run without it.
 
 ## How to call (non-interactive, read-only)
 ChatGPT (Codex):
 ```bash
-codex exec --sandbox read-only "<question>"
+codex exec --skip-git-repo-check --sandbox read-only "<question>"
 ```
+(`--skip-git-repo-check` is required when the current folder is not a Git repo Codex trusts; without it Codex refuses with "Not inside a trusted directory".)
 Gemini:
 ```bash
 gemini -p "<question>"
