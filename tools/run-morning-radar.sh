@@ -16,10 +16,63 @@ fail() {
   exit 1
 }
 
+REPO_URL="https://github.com/Huntbae/huntbae-remotion-shorts"
+REPO_BRANCH="claude/github-repo-analysis-hv7y94"
+GH_VER="2.106.0"
+TTY_IN=/dev/null
+( exec </dev/tty ) 2>/dev/null && TTY_IN=/dev/tty
+
+find_gh() {
+  if command -v gh >/dev/null 2>&1; then GH=$(command -v gh); return 0; fi
+  if [ -x "$HOME/.local/bin/gh" ]; then GH="$HOME/.local/bin/gh"; return 0; fi
+  return 1
+}
+
+install_gh() {
+  case "$(uname -m)" in
+    arm64|aarch64) ARCH=arm64 ;;
+    x86_64) ARCH=amd64 ;;
+    *) fail "지원하지 않는 맥 종류입니다: $(uname -m)" ;;
+  esac
+  ok "GitHub 프로그램(gh $GH_VER) 설치 중"
+  TMPG=$(mktemp -d)
+  curl -fsSL -o "$TMPG/gh.zip" "https://github.com/cli/cli/releases/download/v${GH_VER}/gh_${GH_VER}_macOS_${ARCH}.zip" >>"$LOG" 2>&1 \
+    || fail "GitHub 프로그램을 내려받지 못했습니다 (인터넷 연결 확인)"
+  unzip -oq "$TMPG/gh.zip" -d "$TMPG" >>"$LOG" 2>&1 || fail "GitHub 프로그램 압축을 풀지 못했습니다"
+  BIN=$(find "$TMPG" -type f -path '*/bin/gh' | head -1)
+  [ -n "$BIN" ] || fail "GitHub 프로그램 파일을 찾지 못했습니다"
+  mkdir -p "$HOME/.local/bin" && cp "$BIN" "$HOME/.local/bin/gh" && chmod +x "$HOME/.local/bin/gh"
+  rm -rf "$TMPG"
+  GH="$HOME/.local/bin/gh"
+}
+
+get_from_github() {
+  find_gh || install_gh
+  if ! "$GH" auth status --hostname github.com >>"$LOG" 2>&1; then
+    printf '\n  GitHub 로그인이 필요합니다 (처음 한 번만).\n'
+    printf '  1) 아래에 8자리 코드가 나오면 복사하세요\n'
+    printf '  2) Enter를 누르면 브라우저가 열립니다 -> 코드를 붙여넣고 Authorize(승인)\n'
+    printf '  3) 중간에 영어로 Y/n 질문이 나오면 그냥 Enter\n\n'
+    "$GH" auth login --hostname github.com --git-protocol https --web <"$TTY_IN" \
+      || fail "GitHub 로그인이 끝나지 않았습니다. 명령을 다시 실행해 주세요."
+  fi
+  "$GH" auth setup-git --hostname github.com >>"$LOG" 2>&1 || fail "git에 GitHub 로그인을 연결하지 못했습니다"
+  if [ -e "$PROJ" ]; then
+    if [ -z "$(ls -A "$PROJ" 2>/dev/null)" ]; then rmdir "$PROJ"; else
+      fail "$PROJ 폴더가 이미 있는데 프로젝트가 아닙니다. 그 폴더 이름을 바꾸고 다시 실행하세요."
+    fi
+  fi
+  ok "GitHub에서 프로젝트 받는 중"
+  git clone -q -b "$REPO_BRANCH" "$REPO_URL" "$PROJ" >>"$LOG" 2>&1 || fail "GitHub에서 프로젝트를 받지 못했습니다"
+}
+
 # ---------------------------------------------------------------- 1. 프로젝트 찾기
 step "1/4" "프로젝트 찾는 중"
 if [ -f "$PROJ/scripts/make-episode.ts" ]; then
   ok "이미 있음: $PROJ"
+  if [ -d "$PROJ/.git" ]; then
+    git -C "$PROJ" pull -q --ff-only >>"$LOG" 2>&1 && ok "최신 원고로 업데이트함" || ok "업데이트 건너뜀(로컬 그대로 사용)"
+  fi
 else
   ZIP=$(find "$HOME/Downloads" "$HOME/Desktop" -maxdepth 2 -type f -name 'huntbae-remotion-shorts*.zip' 2>/dev/null | head -1)
   SRC=$(find "$HOME/Downloads" "$HOME/Desktop" -maxdepth 4 -type f -path '*huntbae-remotion-shorts*/scripts/make-episode.ts' 2>/dev/null | head -1)
@@ -35,7 +88,8 @@ else
     ok "자동으로 풀린 폴더 발견: $(dirname "$(dirname "$SRC")")"
     cp -R "$(dirname "$(dirname "$SRC")")" "$PROJ" || fail "프로젝트를 $PROJ 로 옮기지 못했습니다"
   else
-    fail "다운로드·데스크톱 폴더에서 huntbae-remotion-shorts 파일을 못 찾았습니다. 대화에 있는 zip 파일 카드를 눌러 이 맥에 먼저 다운로드하세요. (터미널이 '다운로드 폴더 접근'을 물으면 허용)"
+    ok "내려받은 파일이 없어 GitHub에서 직접 받습니다"
+    get_from_github
   fi
   [ -f "$PROJ/scripts/make-episode.ts" ] || fail "프로젝트 준비에 실패했습니다"
   ok "준비됨: $PROJ"
